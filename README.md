@@ -23,16 +23,56 @@ _Slave nên khai báo biến dạng cấu trúc như của master_
 - Đã phân tích thư viện Makerlabvn_I2C_Motor_Drive trong [Issue 10](https://github.com/Khuuxuanngoc/Long_BaoCaoCongViec_I2C_Motor/issues/10)
 
 # Ghi chú các bước trong lúc soạn thư viện 2026-06-23
-1. Bài toán là gì? --> Đóng vai Slave để giao tiếp I2C với Master. Slave nhận 1-4 frame dài 6 byte từ Master lần lượt trong 1 thời điểm, Slave điều khiển 2 kênh Motor theo dữ liệu nhận từ các frame Master gửi.
-2. Có những đối tượng nào trong chương trình? --> MKE Creator và PY32 L9110
+
+Nhánh điều khiển: Master -> I2C Slave -> Frame -> Motor Channel -> PWM
+
+1. Bài toán là gì? --> Xây dựng thư viện cho một thiết bị I2C Slave có khả năng: 
+
+    a. nhận từ 1 đến 4 frame, mỗi frame 6 byte;
+
+    b. kiểm tra tính hợp lệ của frame;
+
+    c. giải mã dữ liệu trong frame;
+
+    d. điều khiển 2 kênh động cơ theo nội dung frame;
+
+    e. có thể tái sử dụng trên nhiều board slave khác nhau.
+2. Có những đối tượng nào trong chương trình? --> Frame, MotorChannel, I2CSlaveController, BoardConfig (setup)
 3. Mỗi đối tượng lưu dữ liệu gì? -->
 
-   a. Các chân sẽ sử dụng (MKE creator 6 pin và PY32 L9110 4 pin)
-   
-   b. Biến lưu thông tin của frame truyền nhận: địa chỉ, chế độ, kênh động cơ, pwm, dir, crc
+    a. Frame: dạng struct {addr, mode, motor, pwm, dir, crc}
 
+    b. MotorChannel: pin1, pin2, PWMpin
 
-4. Mỗi đối tượng làm được gì? --> 2 đối tượng thực hiện công việc giống nhau: cài đặt trạng thái, nhận frame dữ liệu từ master, xử lý thông tin từ frame, điều khiển động cơ
-5. Các đối tượng liên hệ với nhau thế nào? --> 2 đối tượng độc lập với nhau. Mục đích tạo đối tượng để có thể tái sử dụng thư viện trên nhiều board slave khác nhau.
-6. Phần nào có thể thay đổi trong tương lai? --> Cách cấu hình chân để sử dụng thư viện. Nhưng gán tên chân vào biến lưu dữ liệu thì thay đổi tùy theo chương trình thực tế. Thư viện chỉ thiết kế khung để người dùng nhập dữ liệu.
-7. Có thật sự cần class không? --> Có vì đây là 2 class/ đối tượng cơ bản và phổ biến nhất. Viết thành thư viện để tạo khung và có thế sử dụng lại trên nhiều board tương thích.
+    c. I2CSlaveController: slaveAddress, rxBuffer, frameQueue, motor1, motor2
+
+    d. BoardConfig: I2C pins, PWM pins, GPIO pins
+4. Mỗi đối tượng làm được gì? --> 
+
+    a. Frame: parse() //tính lại CRC, isValid() //kiểm tra CRC nhận trùng với CRC tính lại không
+
+    b. MotorChannel: setDirection(), setPWM(), stop()
+    
+    c. I2CSlaveController: begin(), receive(), decode(), execute()
+
+    d. BoardConfig: initPins()
+5. Các đối tượng liên hệ với nhau thế nào? --> 
+```
+I2CSlaveController
+        |
+        +---- MotorChannel motorA
+        |
+        +---- MotorChannel motorB
+        |
+        +---- Frame frames[4]
+```
+6. Phần nào có thể thay đổi trong tương lai? --> 
+    
+    a. Độ dài frame, số lượng frame
+    
+    b. Số lượng kênh motor 
+
+    c. Giao thức sẽ sử dụng: UART, CAN, RS485
+
+    d. Loại IC Driver sẽ sử dụng: L298/ TB6612/ DRV8833
+7. Có thật sự cần class không? --> Có, vì bài toán có nhiều đối tượng phần mềm có trạng thái và hành vi riêng (Frame, MotorChannel, I2CSlaveController, BoardConfig). Việc đóng gói thành class giúp tách trách nhiệm, tái sử dụng trên nhiều board và dễ mở rộng khi thay đổi số frame, số motor hoặc loại driver.
